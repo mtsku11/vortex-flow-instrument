@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>Vortex Flow Instrument</title>
+<style>
+  :root {
+    --bg: #0e0c14;
+    --panel: #181520;
+    --ink: #e8e2d4;
+    --muted: #8a8194;
+    --accent: #d6a35c;
+    --line: #2a2532;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background:
+      radial-gradient(ellipse at 30% 0%, #1a1428 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 100%, #1c1a2e 0%, transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: ui-serif, Georgia, "Iowan Old Style", Baskerville, serif;
+    min-height: 100vh;
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 14px 28px;
+    gap: 14px;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  header { width: 100%; text-align: center; }
+  header h1 { font-weight: 400; font-style: italic; font-size: 22px; margin: 0 0 4px; }
+  header p {
+    margin: 0; font-size: 12.5px; color: var(--muted);
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: 0.04em;
+  }
+  .canvas-frame {
+    width: 100%;
+    height: 0;
+    padding-bottom: 100%;
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.04) inset,
+      0 30px 60px -20px rgba(0,0,0,0.7),
+      0 0 0 1px var(--line);
+    background: #000;
+  }
+  canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .controls {
+    width: 100%;
+    background: linear-gradient(180deg, var(--panel) 0%, #14111c 100%);
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+  }
+
+  .section-label {
+    font-size: 10.5px; color: var(--muted);
+    letter-spacing: 0.1em; text-transform: uppercase;
+    margin-bottom: -4px;
+  }
+
+  .presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .preset {
+    aspect-ratio: 1 / 1;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: pointer;
+    position: relative;
+    padding: 0;
+    background: #000;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .preset.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .preset:active { transform: scale(0.97); }
+  .preset canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .preset-name {
+    position: absolute;
+    bottom: 2px; left: 0; right: 0;
+    font-size: 9px;
+    color: white;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .buttons { display: flex; gap: 8px; }
+  .buttons > * { flex: 1; }
+  button, .upload-btn {
+    background: transparent; color: var(--ink);
+    border: 1px solid var(--line);
+    padding: 10px 12px; border-radius: 7px;
+    font: inherit; font-size: 13px;
+    letter-spacing: 0.03em; cursor: pointer;
+    text-align: center; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+    overflow: hidden;
+    display: inline-block;
+  }
+  button:active, .upload-btn:active {
+    background: rgba(214, 163, 92, 0.08);
+    border-color: var(--accent); color: var(--accent);
+  }
+  button.primary {
+    border-color: color-mix(in srgb, var(--accent), var(--line) 35%);
+    color: var(--accent);
+  }
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .audio-status {
+    min-height: 18px;
+    margin-top: -4px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  /* iOS-friendly file input: the input itself is the tap target, just invisible */
+  .upload-btn input[type=file] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 100px; /* fallback for some browsers that show a tiny click region */
+  }
+
+  .row {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 11px; color: var(--muted);
+    letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .row label { flex: 0 0 92px; }
+  .row input[type=range] {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    height: 2px; background: var(--line); border-radius: 1px; outline: none;
+  }
+  .row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    background: var(--accent); border-radius: 50%; border: none;
+  }
+  .row input[type=range]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    background: var(--accent); border-radius: 50%; border: none;
+  }
+  .row .val {
+    flex: 0 0 42px; text-align: right;
+    color: var(--ink); font-variant-numeric: tabular-nums;
+    font-size: 12px; letter-spacing: 0; text-transform: none;
+  }
+  #errorBox {
+    display: none; width: 100%;
+    background: #3a1010; color: #ffd9d9;
+    border: 1px solid #5a1818; border-radius: 8px;
+    padding: 12px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 11px; white-space: pre-wrap;
+    word-break: break-word; line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Vortex Flow Instrument</h1>
+    <p>image-colour particles and procedural sound swept by a shared vortex field</p>
+  </header>
+
+  <div id="errorBox"></div>
+
+  <div class="canvas-frame">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="section-label">Image / tone source</div>
+    <div class="presets" id="presets"></div>
+
+    <div class="buttons">
+      <label class="upload-btn">
+        Load image
+        <input type="file" id="upload" accept="image/*">
+      </label>
+      <button id="reset">Re-seed field</button>
+    </div>
+
+    <div class="section-label">Sound engine</div>
+    <div class="buttons">
+      <button id="startAudio" class="primary">Start sound</button>
+      <button id="stopAudio" disabled>Stop sound</button>
+    </div>
+    <div class="audio-status" id="audioStatus">sound off</div>
+
+    <div class="row">
+      <label>Flow drive</label>
+      <input type="range" id="strength" min="0" max="3" step="0.01" value="1.0">
+      <span class="val" id="strengthVal">1.00</span>
+    </div>
+    <div class="row">
+      <label>Swirl mass</label>
+      <input type="range" id="vortices" min="6" max="120" step="1" value="60">
+      <span class="val" id="vorticesVal">60</span>
+    </div>
+    <div class="row">
+      <label>Grain field</label>
+      <input type="range" id="particles" min="500" max="8000" step="100" value="4000">
+      <span class="val" id="particlesVal">4000</span>
+    </div>
+    <div class="row">
+      <label>Echo trail</label>
+      <input type="range" id="fade" min="0" max="1" step="0.001" value="0.82">
+      <span class="val" id="fadeVal">82%</span>
+    </div>
+  </div>
+</div>
+
+<script>
+var errorBox = document.getElementById('errorBox');
+function showError(msg) {
+  errorBox.style.display = 'block';
+  errorBox.textContent = String(msg);
+}
+window.addEventListener('error', function(e) {
+  showError('Error: ' + (e.message || 'unknown') +
+    (e.filename ? '\n  at ' + e.filename + ':' + e.lineno : ''));
+});
+window.addEventListener('unhandledrejection', function(e) {
+  showError('Audio/setup error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+});
+
+try {
+  var canvas = document.getElementById('canvas');
+  var ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D not available.');
+
+  var W = 1, H = 1;
+
+  // ---------- Preset images ----------
+  // Each preset is a small procedural canvas designed to have bold, distinct color
+  // regions that look painterly when smeared by the vortex field.
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  function presetNightSky() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    var g = c.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0.00, '#0b1a4a');
+    grad.addColorStop(0.40, '#1c3a82');
+    grad.addColorStop(0.70, '#2b1d5e');
+    grad.addColorStop(1.00, '#0a0a1f');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+    var palette = ['#f4d35e', '#f6a44a', '#e9d8a6', '#f2b134'];
+    for (var i = 0; i < 60; i++) {
+      var x = rand(0, 512), y = rand(0, 512), r = rand(12, 62);
+      var rg = g.createRadialGradient(x, y, 0, x, y, r);
+      var color = palette[(Math.random() * palette.length) | 0];
+      rg.addColorStop(0.0, color);
+      rg.addColorStop(0.4, color + 'aa');
+      rg.addColorStop(1.0, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (var j = 0; j < 12; j++) {
+      var x2 = rand(0, 512), y2 = rand(0, 512), r2 = rand(8, 28);
+      var rg2 = g.createRadialGradient(x2, y2, 0, x2, y2, r2);
+      rg2.addColorStop(0.0, '#9be7d8');
+      rg2.addColorStop(1.0, 'rgba(0,0,0,0)');
+      g.fillStyle = rg2;
+      g.fillRect(x2 - r2, y2 - r2, r2 * 2, r2 * 2);
+    }
+    var ground = g.createLinearGradient(0, 360, 0, 512);
+    ground.addColorStop(0, 'rgba(60, 30, 10, 0)');
+    ground.addColorStop(1, 'rgba(120, 60, 20, 0.55)');
+    g.fillStyle = ground;
+    g.fillRect(0, 360, 512, 152);
+    return c;
+  }
+
+  function presetSunset() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    var g = c.getContext('2d');
+    var sky = g.createLinearGradient(0, 0, 0, 320);
+    sky.addColorStop(0.00, '#3a1450');
+    sky.addColorStop(0.30, '#9c2a5e');
+    sky.addColorStop(0.60, '#e85d3a');
+    sky.addColorStop(0.95, '#f7c548');
+    sky.addColorStop(1.00, '#f3e3a3');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 512, 320);
+
+    // Sun
+    var sx = 256, sy = 320;
+    var sun = g.createRadialGradient(sx, sy, 0, sx, sy, 180);
+    sun.addColorStop(0.00, '#fff7d0');
+    sun.addColorStop(0.20, '#ffe07a');
+    sun.addColorStop(0.50, 'rgba(255, 160, 60, 0.5)');
+    sun.addColorStop(1.00, 'rgba(0,0,0,0)');
+    g.fillStyle = sun;
+    g.fillRect(0, 100, 512, 350);
+
+    // Field/ground
+    var ground = g.createLinearGradient(0, 320, 0, 512);
+    ground.addColorStop(0.00, '#a85a1c');
+    ground.addColorStop(0.50, '#5d2a0a');
+    ground.addColorStop(1.00, '#1a0a02');
+    g.fillStyle = ground;
+    g.fillRect(0, 320, 512, 192);
+
+    // Wheat / brushstroke speckle on the field
+    for (var i = 0; i < 90; i++) {
+      var x = rand(0, 512), y = rand(330, 510), w = rand(2, 7), h = rand(8, 22);
+      g.fillStyle = 'hsla(' + rand(28, 48) + ', 80%, ' + rand(40, 68) + '%, 0.55)';
+      g.fillRect(x, y, w, h);
+    }
+    return c;
+  }
+
+  function presetForest() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    var g = c.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0.00, '#0a3a1f');
+    grad.addColorStop(0.40, '#1d5e2c');
+    grad.addColorStop(0.80, '#2d7a3a');
+    grad.addColorStop(1.00, '#1a4520');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 512, 512);
+
+    // Trunks
+    for (var t = 0; t < 8; t++) {
+      var tx = rand(20, 492);
+      var tw = rand(18, 46);
+      g.fillStyle = 'rgba(' + ((rand(40, 80)) | 0) + ',' + ((rand(20, 50)) | 0) + ',' + ((rand(10, 30)) | 0) + ',0.85)';
+      g.fillRect(tx, 0, tw, 512);
+    }
+    // Dappled light
+    for (var i = 0; i < 70; i++) {
+      var x = rand(0, 512), y = rand(0, 512), r = rand(10, 50);
+      var rg = g.createRadialGradient(x, y, 0, x, y, r);
+      var hue = rand(50, 80);
+      rg.addColorStop(0.0, 'hsla(' + hue + ', 90%, 70%, 0.85)');
+      rg.addColorStop(1.0, 'rgba(0,0,0,0)');
+      g.fillStyle = rg;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // A few amber light shafts
+    for (var s = 0; s < 4; s++) {
+      var x = rand(0, 512), y = rand(0, 512), r = rand(40, 110);
+      var rg2 = g.createRadialGradient(x, y, 0, x, y, r);
+      rg2.addColorStop(0.0, 'rgba(255, 200, 100, 0.55)');
+      rg2.addColorStop(1.0, 'rgba(255, 200, 100, 0)');
+      g.fillStyle = rg2;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    return c;
+  }
+
+  function presetOcean() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    var g = c.getContext('2d');
+    var sky = g.createLinearGradient(0, 0, 0, 250);
+    sky.addColorStop(0.00, '#cfe9f5');
+    sky.addColorStop(0.60, '#8fcde3');
+    sky.addColorStop(1.00, '#5fb1c9');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 512, 250);
+
+    var sea = g.createLinearGradient(0, 250, 0, 512);
+    sea.addColorStop(0.00, '#1f6f8b');
+    sea.addColorStop(0.40, '#0e4d68');
+    sea.addColorStop(1.00, '#062c3d');
+    g.fillStyle = sea;
+    g.fillRect(0, 250, 512, 262);
+
+    // Foam streaks & wave highlights
+    for (var i = 0; i < 80; i++) {
+      var x = rand(0, 512), y = rand(252, 510);
+      g.fillStyle = 'rgba(255, 255, 255, ' + rand(0.15, 0.6).toFixed(2) + ')';
+      g.fillRect(x, y, rand(8, 36), rand(1, 3));
+    }
+    // A sun glint
+    var glint = g.createRadialGradient(380, 220, 0, 380, 220, 150);
+    glint.addColorStop(0.0, 'rgba(255, 250, 220, 0.9)');
+    glint.addColorStop(1.0, 'rgba(255, 250, 220, 0)');
+    g.fillStyle = glint;
+    g.fillRect(230, 70, 300, 300);
+
+    // Distant teal islands / horizon haze
+    for (var k = 0; k < 5; k++) {
+      var x2 = rand(0, 512), y2 = 240 + rand(-6, 6);
+      g.fillStyle = 'rgba(20, 60, 80, ' + rand(0.4, 0.7).toFixed(2) + ')';
+      g.fillRect(x2 - 30, y2, rand(40, 90), rand(4, 9));
+    }
+    return c;
+  }
+
+  var presetDefs = [
+    { name: 'Night sky', make: presetNightSky },
+    { name: 'Sunset',    make: presetSunset   },
+    { name: 'Forest',    make: presetForest   },
+    { name: 'Ocean',     make: presetOcean    }
+  ];
+
+  // ---------- Source image handling ----------
+  var sourceCanvas = document.createElement('canvas');
+  var sourceCtx = sourceCanvas.getContext('2d');
+  var sourceData = null;
+  var imageTone = { hue: 0.58, brightness: 0.5, warmth: 0.5 };
+
+  function setSourceImage(img) {
+    var aspect = img.width / img.height;
+    var sw, sh;
+    if (aspect >= 1) { sw = 512; sh = Math.max(1, Math.round(512 / aspect)); }
+    else            { sh = 512; sw = Math.max(1, Math.round(512 * aspect)); }
+    sourceCanvas.width = sw;
+    sourceCanvas.height = sh;
+    sourceCtx.drawImage(img, 0, 0, sw, sh);
+    try {
+      sourceData = sourceCtx.getImageData(0, 0, sw, sh);
+    } catch (err) {
+      showError('Could not read image pixels (cross-origin?). ' + err.message);
+      return;
+    }
+    updateImageTone();
+    syncAudioParams();
+    recolorAll();
+    seedFromImage();
+  }
+
+  function updateImageTone() {
+    if (!sourceData) return;
+    var d = sourceData.data;
+    var r = 0, g = 0, b = 0, count = 0;
+    var stride = Math.max(4, Math.floor(d.length / 2048 / 4) * 4);
+    for (var i = 0; i < d.length; i += stride) {
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; count++;
+    }
+    r /= count; g /= count; b /= count;
+    var max = Math.max(r, g, b);
+    var min = Math.min(r, g, b);
+    var hue = 0;
+    var delta = max - min;
+    if (delta > 0.001) {
+      if (max === r) hue = ((g - b) / delta) % 6;
+      else if (max === g) hue = (b - r) / delta + 2;
+      else hue = (r - g) / delta + 4;
+      hue /= 6;
+      if (hue < 0) hue += 1;
+    }
+    imageTone = {
+      hue: hue,
+      brightness: Math.max(0, Math.min(1, (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255)),
+      warmth: Math.max(0, Math.min(1, (r + 0.35 * g - b) / 255))
+    };
+  }
+
+  function colorAtNorm(u, v) {
+    if (!sourceData) return [200, 200, 200];
+    var sw = sourceCanvas.width, sh = sourceCanvas.height;
+    var x = u * sw; var y = v * sh;
+    if (x < 0) x = 0; else if (x >= sw) x = sw - 1;
+    if (y < 0) y = 0; else if (y >= sh) y = sh - 1;
+    var i = ((y | 0) * sw + (x | 0)) * 4;
+    var d = sourceData.data;
+    return [d[i], d[i+1], d[i+2]];
+  }
+
+  // ---------- Particles ----------
+  var vortices = [];
+  var markers = [];
+
+  function buildVortices(n) {
+    vortices = [];
+    for (var i = 0; i < n; i++) {
+      vortices.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        w: (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 0.6)
+      });
+    }
+  }
+
+  function buildMarkers(n) {
+    markers = [];
+    var side = Math.max(2, Math.round(Math.sqrt(n)));
+    for (var iy = 0; iy < side; iy++) {
+      for (var ix = 0; ix < side; ix++) {
+        var x = (ix + 0.5) * (W / side);
+        var y = (iy + 0.5) * (H / side);
+        var u = (ix + 0.5) / side;
+        var v = (iy + 0.5) / side;
+        var c = colorAtNorm(u, v);
+        markers.push({
+          x: x, y: y, ix: x, iy: y, u: u, v: v,
+          r: c[0], g: c[1], b: c[2]
+        });
+      }
+    }
+  }
+
+  function recolorAll() {
+    for (var i = 0; i < markers.length; i++) {
+      var m = markers[i];
+      var c = colorAtNorm(m.u, m.v);
+      m.r = c[0]; m.g = c[1]; m.b = c[2];
+    }
+  }
+
+  function resetParticlesToHome() {
+    for (var i = 0; i < markers.length; i++) {
+      markers[i].x = markers[i].ix;
+      markers[i].y = markers[i].iy;
+    }
+  }
+
+  function seedFromImage() {
+    if (!sourceData) return;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(sourceCanvas, 0, 0, W, H);
+  }
+
+  // ---------- Simulation ----------
+  function step(dt) {
+    var STR = params.strength * 220.0;
+    var Nv = vortices.length;
+    var halfW = W * 0.5, halfH = H * 0.5;
+
+    var newVX = new Float64Array(Nv);
+    var newVY = new Float64Array(Nv);
+    for (var i = 0; i < Nv; i++) {
+      var vi = vortices[i];
+      var ax = 0, ay = 0;
+      for (var j = 0; j < Nv; j++) {
+        if (j === i) continue;
+        var vj = vortices[j];
+        var dx = vj.x - vi.x;
+        var dy = vj.y - vi.y;
+        if (dx >  halfW) dx -= W; else if (dx < -halfW) dx += W;
+        if (dy >  halfH) dy -= H; else if (dy < -halfH) dy += H;
+        var r2 = dx*dx + dy*dy + 80.0;
+        var w = vj.w;
+        ax += -dy * w / r2;
+        ay +=  dx * w / r2;
+      }
+      newVX[i] = vi.x + ax * STR * dt;
+      newVY[i] = vi.y + ay * STR * dt;
+    }
+    for (var k = 0; k < Nv; k++) {
+      var nx = newVX[k] % W; if (nx < 0) nx += W;
+      var ny = newVY[k] % H; if (ny < 0) ny += H;
+      vortices[k].x = nx;
+      vortices[k].y = ny;
+    }
+
+    var Nm = markers.length;
+    for (var p = 0; p < Nm; p++) {
+      var m = markers[p];
+      var mx = 0, my = 0;
+      for (var q = 0; q < Nv; q++) {
+        var v = vortices[q];
+        var ddx = v.x - m.x;
+        var ddy = v.y - m.y;
+        if (ddx >  halfW) ddx -= W; else if (ddx < -halfW) ddx += W;
+        if (ddy >  halfH) ddy -= H; else if (ddy < -halfH) ddy += H;
+        var rr2 = ddx*ddx + ddy*ddy + 80.0;
+        var ww = v.w;
+        mx += -ddy * ww / rr2;
+        my +=  ddx * ww / rr2;
+      }
+      var x2 = (m.x + mx * STR * dt) % W; if (x2 < 0) x2 += W;
+      var y2 = (m.y + my * STR * dt) % H; if (y2 < 0) y2 += H;
+      m.x = x2; m.y = y2;
+    }
+  }
+
+  function getFadeAlpha() {
+    return 0.205 - params.trail * 0.2;
+  }
+
+  function render() {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = getFadeAlpha();
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+
+    ctx.globalCompositeOperation = 'lighter';
+    var size = 2;
+    for (var i = 0; i < markers.length; i++) {
+      var m = markers[i];
+      ctx.fillStyle = 'rgb(' + m.r + ',' + m.g + ',' + m.b + ')';
+      ctx.fillRect(m.x | 0, m.y | 0, size, size);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ---------- Resize ----------
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var rect = canvas.getBoundingClientRect();
+    var w = Math.max(1, Math.round(rect.width  * dpr));
+    var h = Math.max(1, Math.round(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+      W = w; H = h;
+      buildVortices(Math.round(params.vortices));
+      buildMarkers(Math.round(params.particles));
+      seedFromImage();
+    }
+  }
+
+  // ---------- Sound engine ----------
+  var audioEngine = null;
+  var audioStatus = document.getElementById('audioStatus');
+  var startAudioButton = document.getElementById('startAudio');
+  var stopAudioButton = document.getElementById('stopAudio');
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function norm(value, min, max) {
+    return clamp((value - min) / (max - min), 0, 1);
+  }
+
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function setAudioStatus(text) {
+    audioStatus.textContent = text;
+  }
+
+  function makeNoiseBuffer(audioContext) {
+    var length = Math.floor(audioContext.sampleRate * 1.5);
+    var buffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
+    var data = buffer.getChannelData(0);
+    var last = 0;
+    for (var i = 0; i < length; i++) {
+      last = last * 0.62 + (Math.random() * 2 - 1) * 0.38;
+      data[i] = last;
+    }
+    return buffer;
+  }
+
+  async function startAudioEngine() {
+    if (audioEngine) {
+      await audioEngine.context.resume();
+      return;
+    }
+
+    var AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextCtor) {
+      showError('Web Audio is not available in this browser.');
+      return;
+    }
+
+    var audioContext = new AudioContextCtor();
+    var dry = audioContext.createGain();
+    var wet = audioContext.createGain();
+    var delay = audioContext.createDelay(1.8);
+    var feedback = audioContext.createGain();
+    var compressor = audioContext.createDynamicsCompressor();
+    var master = audioContext.createGain();
+
+    compressor.threshold.value = -24;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 5;
+    compressor.attack.value = 0.012;
+    compressor.release.value = 0.18;
+
+    delay.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(wet);
+    dry.connect(compressor);
+    wet.connect(compressor);
+    compressor.connect(master);
+    master.connect(audioContext.destination);
+    master.gain.value = 0.0001;
+
+    var voices = [];
+    for (var i = 0; i < 8; i++) {
+      var osc = audioContext.createOscillator();
+      var filter = audioContext.createBiquadFilter();
+      var gain = audioContext.createGain();
+      var pan = audioContext.createStereoPanner();
+
+      osc.type = i % 3 === 0 ? 'triangle' : 'sine';
+      filter.type = 'bandpass';
+      filter.Q.value = 7 + i * 0.4;
+      gain.gain.value = 0.0001;
+      pan.pan.value = (i / 7) * 2 - 1;
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(pan);
+      pan.connect(dry);
+      pan.connect(delay);
+      osc.start();
+
+      voices.push({ osc: osc, filter: filter, gain: gain, pan: pan, phase: Math.random() * Math.PI * 2 });
+    }
+
+    audioEngine = {
+      context: audioContext,
+      master: master,
+      dry: dry,
+      wet: wet,
+      delay: delay,
+      feedback: feedback,
+      voices: voices,
+      noiseBuffer: makeNoiseBuffer(audioContext),
+      grainTimer: null,
+      startedAt: audioContext.currentTime
+    };
+
+    syncAudioParams();
+    scheduleAudioGrain();
+    master.gain.setTargetAtTime(0.62, audioContext.currentTime, 0.08);
+    startAudioButton.disabled = true;
+    stopAudioButton.disabled = false;
+    setAudioStatus('sound on - flow controls are shaping timbre, density, and echo');
+  }
+
+  async function stopAudioEngine() {
+    if (!audioEngine) return;
+    var engine = audioEngine;
+    audioEngine = null;
+    if (engine.grainTimer) clearTimeout(engine.grainTimer);
+    var now = engine.context.currentTime;
+    engine.master.gain.cancelScheduledValues(now);
+    engine.master.gain.setTargetAtTime(0.0001, now, 0.04);
+    engine.voices.forEach(function(voice) {
+      try { voice.osc.stop(now + 0.12); } catch (err) {}
+    });
+    setTimeout(function() {
+      engine.context.close();
+    }, 180);
+    startAudioButton.disabled = false;
+    stopAudioButton.disabled = true;
+    setAudioStatus('sound off');
+  }
+
+  function syncAudioParams() {
+    if (!audioEngine) return;
+    var ctxA = audioEngine.context;
+    var now = ctxA.currentTime;
+    var drive = norm(params.strength, 0, 3);
+    var trail = params.trail;
+    var density = norm(params.particles, 500, 8000);
+
+    audioEngine.delay.delayTime.setTargetAtTime(0.06 + trail * 0.58, now, 0.05);
+    audioEngine.feedback.gain.setTargetAtTime(0.12 + trail * 0.68, now, 0.05);
+    audioEngine.wet.gain.setTargetAtTime(0.04 + trail * 0.24, now, 0.05);
+    audioEngine.dry.gain.setTargetAtTime(0.54 + drive * 0.22, now, 0.05);
+    audioEngine.master.gain.setTargetAtTime(0.42 + drive * 0.2 + density * 0.08, now, 0.08);
+  }
+
+  function updateAudioFrame(nowMs) {
+    if (!audioEngine) return;
+    var ctxA = audioEngine.context;
+    var now = ctxA.currentTime;
+    var drive = norm(params.strength, 0, 3);
+    var swirl = norm(params.vortices, 6, 120);
+    var density = norm(params.particles, 500, 8000);
+    var activeVoices = Math.round(2 + swirl * 6);
+    var root = 38 + Math.round(imageTone.brightness * 12) + Math.round(imageTone.warmth * 5);
+    var scale = [0, 2, 5, 7, 10, 12, 14, 17];
+    var t = (nowMs || performance.now()) * 0.001;
+
+    for (var i = 0; i < audioEngine.voices.length; i++) {
+      var voice = audioEngine.voices[i];
+      var vortex = vortices.length ? vortices[(i * 11) % vortices.length] : null;
+      var motion = vortex ? Math.sin(t * (0.16 + i * 0.035) + vortex.x * 0.003 + voice.phase) : 0;
+      var octave = i > 4 ? 12 : 0;
+      var baseFreq = midiToFreq(root + scale[i % scale.length] + octave);
+      var freq = baseFreq * (1 + motion * (0.012 + drive * 0.035));
+      var colorLift = 220 + imageTone.hue * 2600;
+      var filterFreq = colorLift + density * 1900 + drive * 1300 + i * 80;
+      var amp = i < activeVoices ? (0.006 + drive * 0.026 + density * 0.012) : 0.0001;
+
+      voice.osc.frequency.setTargetAtTime(freq, now, 0.08);
+      voice.filter.frequency.setTargetAtTime(filterFreq, now, 0.06);
+      voice.filter.Q.setTargetAtTime(4 + swirl * 9, now, 0.08);
+      voice.gain.gain.setTargetAtTime(amp, now, 0.08);
+      voice.pan.pan.setTargetAtTime(clamp(motion * 0.85 + (i / 7) * 0.5 - 0.25, -0.92, 0.92), now, 0.08);
+    }
+  }
+
+  function scheduleAudioGrain() {
+    if (!audioEngine) return;
+    var ctxA = audioEngine.context;
+    var now = ctxA.currentTime;
+    var drive = norm(params.strength, 0, 3);
+    var density = norm(params.particles, 500, 8000);
+    var swirl = norm(params.vortices, 6, 120);
+    var source = ctxA.createBufferSource();
+    var filter = ctxA.createBiquadFilter();
+    var gain = ctxA.createGain();
+    var pan = ctxA.createStereoPanner();
+    var duration = 0.025 + params.trail * 0.16 + Math.random() * 0.045;
+    var offset = Math.random() * Math.max(0.1, audioEngine.noiseBuffer.duration - duration);
+    var center = midiToFreq(48 + Math.round(imageTone.hue * 24) + Math.round(Math.random() * 19));
+    var amp = 0.005 + density * 0.032 + drive * 0.012;
+
+    source.buffer = audioEngine.noiseBuffer;
+    source.playbackRate.value = 0.55 + Math.random() * 1.3 + drive * 0.55;
+    filter.type = Math.random() < 0.72 ? 'bandpass' : 'highpass';
+    filter.frequency.value = center * (0.8 + Math.random() * (1.4 + swirl));
+    filter.Q.value = 4 + Math.random() * 16;
+    pan.pan.value = Math.random() * 1.8 - 0.9;
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(amp, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(pan);
+    pan.connect(audioEngine.dry);
+    pan.connect(audioEngine.delay);
+    source.start(now, offset, duration);
+    source.stop(now + duration + 0.02);
+
+    var nextMs = 260 - density * 210 - drive * 50 + Math.random() * 80;
+    audioEngine.grainTimer = setTimeout(scheduleAudioGrain, Math.max(24, nextMs));
+  }
+
+  startAudioButton.addEventListener('click', function() {
+    startAudioEngine().catch(function(err) { showError(err.message || err); });
+  });
+  stopAudioButton.addEventListener('click', function() {
+    stopAudioEngine().catch(function(err) { showError(err.message || err); });
+  });
+
+  // ---------- Params ----------
+  var params = { strength: 1.0, vortices: 60, particles: 4000, trail: 0.82 };
+  function bindSlider(id, key, fmt, onChange) {
+    var slider = document.getElementById(id);
+    var val = document.getElementById(id + 'Val');
+    slider.addEventListener('input', function() {
+      params[key] = parseFloat(slider.value);
+      val.textContent = fmt(params[key]);
+      syncAudioParams();
+      if (onChange) onChange();
+    });
+    val.textContent = fmt(params[key]);
+  }
+  bindSlider('strength', 'strength', function(v){ return v.toFixed(2) + 'x'; });
+  bindSlider('vortices', 'vortices', function(v){ return Math.round(v).toString(); },
+             function(){ buildVortices(Math.round(params.vortices)); syncAudioParams(); });
+  bindSlider('particles', 'particles', function(v){ return (Math.round(v / 100) / 10).toFixed(1) + 'k'; },
+             function(){ buildMarkers(Math.round(params.particles)); seedFromImage(); });
+  bindSlider('fade', 'trail', function(v){ return Math.round(v * 100) + '%'; });
+
+  document.getElementById('reset').addEventListener('click', function() {
+    resetParticlesToHome();
+    seedFromImage();
+  });
+
+  // ---------- Preset gallery ----------
+  var presetCanvases = [];
+  var presetButtons = [];
+  function buildPresetGallery() {
+    var container = document.getElementById('presets');
+    container.innerHTML = '';
+    for (var i = 0; i < presetDefs.length; i++) {
+      (function(idx, def) {
+        var btn = document.createElement('button');
+        btn.className = 'preset';
+        btn.type = 'button';
+        var pc = def.make();
+        presetCanvases.push(pc);
+        var thumb = document.createElement('canvas');
+        thumb.width = 96; thumb.height = 96;
+        thumb.getContext('2d').drawImage(pc, 0, 0, 96, 96);
+        btn.appendChild(thumb);
+        var lbl = document.createElement('div');
+        lbl.className = 'preset-name';
+        lbl.textContent = def.name;
+        btn.appendChild(lbl);
+        btn.addEventListener('click', function() {
+          selectPreset(idx);
+        });
+        container.appendChild(btn);
+        presetButtons.push(btn);
+      })(i, presetDefs[i]);
+    }
+  }
+  function selectPreset(idx) {
+    for (var i = 0; i < presetButtons.length; i++) {
+      presetButtons[i].classList.toggle('active', i === idx);
+    }
+    setSourceImage(presetCanvases[idx]);
+    resetParticlesToHome();
+  }
+
+  // ---------- File upload (works when the host webview allows it) ----------
+  document.getElementById('upload').addEventListener('change', function(e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function() {
+      try {
+        setSourceImage(img);
+        // Deselect preset highlight
+        for (var i = 0; i < presetButtons.length; i++) {
+          presetButtons[i].classList.remove('active');
+        }
+      } catch (err) { showError(err.message); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function() {
+      URL.revokeObjectURL(url);
+      showError('Could not load that image.');
+    };
+    img.src = url;
+  });
+
+  window.addEventListener('resize', resize);
+
+  // ---------- Boot ----------
+  buildPresetGallery();
+  resize();
+  selectPreset(0); // default to Night sky
+
+  var lastT = performance.now();
+  function frame() {
+    try {
+      var now = performance.now();
+      var dt = Math.min(0.05, (now - lastT) / 1000);
+      lastT = now;
+      step(dt);
+      render();
+      updateAudioFrame(now);
+      requestAnimationFrame(frame);
+    } catch (err) {
+      showError('Frame error: ' + (err.message || err));
+    }
+  }
+  requestAnimationFrame(frame);
+
+} catch (err) {
+  showError('Setup error: ' + (err.message || err) + (err.stack ? '\n' + err.stack : ''));
+}
+</script>
+</body>
+</html>
